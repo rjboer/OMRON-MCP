@@ -51,7 +51,9 @@ func ParseOEM(path string) (OEMProject, error) {
 	}
 	root := convertOEMEntity(doc.Entity, "")
 	project := OEMProject{Name: root.Name, Root: root, EntitiesByID: make(map[string]*OEMEntity)}
-	indexOEMEntities(root, project.EntitiesByID)
+	if err := indexOEMEntities(root, project.EntitiesByID); err != nil {
+		return OEMProject{}, err
+	}
 	return project, nil
 }
 
@@ -63,12 +65,22 @@ func convertOEMEntity(entity oemEntity, parentID string) *OEMEntity {
 	return result
 }
 
-func indexOEMEntities(entity *OEMEntity, index map[string]*OEMEntity) {
+func indexOEMEntities(entity *OEMEntity, index map[string]*OEMEntity) error {
 	if entity == nil {
-		return
+		return nil
+	}
+	if entity.ID == "" {
+		return fmt.Errorf("OEM entity %q has no id", entity.Name)
+	}
+	if _, exists := index[entity.ID]; exists {
+		return fmt.Errorf("duplicate OEM entity id %q", entity.ID)
 	}
 	index[entity.ID] = entity
 	for _, child := range entity.Children {
-		indexOEMEntities(child, index)
+		if err := indexOEMEntities(child, index); err != nil {
+			return err
+		}
 	}
+	return nil
 }
+
