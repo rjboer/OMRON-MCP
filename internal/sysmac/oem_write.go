@@ -92,7 +92,9 @@ func (p *OEMProject) CloneEntity(id, parentID, name string) (*OEMEntity, error) 
 		return nil, fmt.Errorf("entity name %q already exists under parent %q", name, parentID)
 	}
 	parent.Children = append(parent.Children, clone)
-	indexOEMEntities(clone, p.EntitiesByID)
+	if err := indexOEMEntities(clone, p.EntitiesByID); err != nil {
+		return nil, err
+	}
 	return clone, nil
 }
 
@@ -174,3 +176,4 @@ func newEntityID() string {
 	data[8] = (data[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%08x-%04x-%04x-%04x-%012x", data[0:4], data[4:6], data[6:8], data[8:10], data[10:])
 }
+

@@ -75,6 +75,22 @@ func TestNexCCBuildReturnsDiagnosticsForFailedInput(t *testing.T) {
 	}
 }
 
+func TestParseNexCCDiagnosticsAcceptsCommonWarningFormats(t *testing.T) {
+	got := parseNexCCDiagnostics("input.cxif2", "MainProgram:64: warning: deprecated instruction\nMainProgram(65,7): warning: check this\nB0100200: warning\n")
+	if len(got) != 3 {
+		t.Fatalf("diagnostics = %#v", got)
+	}
+	if got[0].Severity != "warning" || got[0].Line != 64 || got[0].Column != 0 {
+		t.Fatalf("colon warning = %#v", got[0])
+	}
+	if got[1].Severity != "warning" || got[1].Line != 65 || got[1].Column != 7 {
+		t.Fatalf("MSVC-style warning = %#v", got[1])
+	}
+	if got[2].Severity != "warning" || got[2].Code != "B0100200" {
+		t.Fatalf("code warning = %#v", got[2])
+	}
+}
+
 func TestNexCCBuildRejectsMissingProjectDirectory(t *testing.T) {
 	_, err := (&NexCCRunner{Executable: "nexcc.exe"}).Build(context.Background(), filepath.Join(t.TempDir(), "missing"))
 	if err == nil {
@@ -112,3 +128,4 @@ func writeExecutable(t *testing.T, path, content string) {
 		t.Fatal(err)
 	}
 }
+

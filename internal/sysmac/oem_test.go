@@ -3,6 +3,7 @@ package sysmac
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 )
 
@@ -63,3 +64,62 @@ func TestOEMEntityCRUDMaintainsParentAndChildren(t *testing.T) {
 		t.Fatal("deleted entity remains indexed")
 	}
 }
+
+func TestApplyOEMMutationPreservesNativeXMLStructure(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "project.oem")
+	original := `<?xml version="1.0"?><sysmac schemaVersion="1"><!--keep--><Entity type="Solution" name="Demo" id="root" trackingId="track"><ChildEntities><?keep processing?><Entity type="Program" name="Main" id="program" trackingId="program-track"/></ChildEntities></Entity></sysmac>`
+	if err := os.WriteFile(path, []byte(original), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyOEMMutation(path, OEMMutation{Operation: "rename", EntityID: "program", Name: "Renamed"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	text := string(updated)
+	for _, want := range []string{`<?xml version="1.0"?>`, `schemaVersion="1"`, `<!--keep-->`, `<?keep processing?>`, `id="program"`, `name="Renamed"`} {
+		if !strings.Contains(text, want) {
+			t.Fatalf("updated OEM lost %q: %s", want, text)
+		}
+	}
+	if strings.Contains(text, "<oemNode>") {
+		t.Fatalf("updated OEM serialized the Go model instead of native XML: %s", text)
+	}
+}
+
+func TestApplyOEMMutationMoveAndDeleteUseEntityParent(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, "project.oem")
+	oem := `<sysmac><Entity type="Solution" name="Demo" id="root"><ChildEntities><Entity type="Folder" name="A" id="a"><ChildEntities><Entity type="Program" name="Main" id="program"/></ChildEntities></Entity><Entity type="Folder" name="B" id="b"><ChildEntities/></Entity></ChildEntities></Entity></sysmac>`
+	if err := os.WriteFile(path, []byte(oem), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyOEMMutation(path, OEMMutation{Operation: "move", EntityID: "program", ParentID: "b"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ApplyOEMMutation(path, OEMMutation{Operation: "delete", EntityID: "program"}, ""); err != nil {
+		t.Fatal(err)
+	}
+	updated, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(updated), `id="program"`) {
+		t.Fatalf("deleted entity remains in OEM: %s", updated)
+	}
+}
+
+func TestParseOEMRejectsDuplicateEntityIDs(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "duplicate.oem")
+	oem := `<sysmac><Entity type="Solution" name="Demo" id="root"><ChildEntities><Entity type="Program" name="A" id="same"/><Entity type="Program" name="B" id="same"/></ChildEntities></Entity></sysmac>`
+	if err := os.WriteFile(path, []byte(oem), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ParseOEM(path); err == nil || !strings.Contains(err.Error(), "duplicate") {
+		t.Fatalf("ParseOEM error = %v, want duplicate ID error", err)
+	}
+}
+

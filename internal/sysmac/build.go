@@ -44,7 +44,10 @@ type NexCCDiagnostic struct {
 
 var (
 	nexCCLocationPattern = regexp.MustCompile(`^(.+?):([0-9]+):([0-9]+):\s*(error|warning|note):\s*(.*)$`)
+	nexCCLocationNoColumnPattern = regexp.MustCompile(`^(.+?):([0-9]+):\s*(error|warning|note|fatal):\s*(.*)$`)
+	nexCCMSVCStylePattern       = regexp.MustCompile(`^(.+?)\(([0-9]+)(?:,([0-9]+))?\)\s*:\s*(error|warning|note|fatal)\s*:?\s*(.*)$`)
 	nexCCCodePattern     = regexp.MustCompile(`\b([A-Z][0-9]{7,8})\b`)
+	nexCCSeverityPattern = regexp.MustCompile(`(?i)\b(error|warning|note|fatal)\b`)
 )
 
 func (r *NexCCRunner) Build(ctx context.Context, directory string) (NexCCBuildResult, error) {
@@ -112,8 +115,22 @@ func parseNexCCDiagnostics(input, output string) []NexCCDiagnostic {
 			diagnostic.Column, _ = strconv.Atoi(matches[3])
 			diagnostic.Severity = matches[4]
 			diagnostic.Message = matches[5]
+		} else if matches := nexCCMSVCStylePattern.FindStringSubmatch(line); matches != nil {
+			diagnostic.File = matches[1]
+			diagnostic.Line, _ = strconv.Atoi(matches[2])
+			diagnostic.Column, _ = strconv.Atoi(matches[3])
+			diagnostic.Severity = strings.ToLower(matches[4])
+			diagnostic.Message = matches[5]
+		} else if matches := nexCCLocationNoColumnPattern.FindStringSubmatch(line); matches != nil {
+			diagnostic.File = matches[1]
+			diagnostic.Line, _ = strconv.Atoi(matches[2])
+			diagnostic.Severity = strings.ToLower(matches[3])
+			diagnostic.Message = matches[4]
 		} else if strings.Contains(strings.ToLower(line), "error") {
 			diagnostic.Severity = "error"
+			diagnostic.Message = line
+		} else if matches := nexCCSeverityPattern.FindStringSubmatch(line); matches != nil {
+			diagnostic.Severity = strings.ToLower(matches[1])
 			diagnostic.Message = line
 		}
 		if matches := nexCCCodePattern.FindStringSubmatch(line); matches != nil {
@@ -140,3 +157,4 @@ func defaultNexCCPath() string {
 	}
 	return "nexcc.exe"
 }
+

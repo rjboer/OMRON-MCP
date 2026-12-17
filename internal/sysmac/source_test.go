@@ -136,3 +136,4 @@ func TestWriteSLWDAtomicCreatesBackup(t *testing.T) {
 		t.Fatalf("updated = %#v, err=%v", updated, err)
 	}
 }
+
